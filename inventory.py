@@ -10,6 +10,7 @@ import io
 from openpyxl import Workbook
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
+from users import has_permission
 
 # ────── Logging ──────
 logging.basicConfig(filename="app.log", level=logging.INFO, format="%(asctime)s - %(levelname)s - %(message)s")
@@ -866,9 +867,9 @@ def show_daily_status():
                     "Submitted by": st.column_config.TextColumn(disabled=True),
                     "Modified by": st.column_config.TextColumn(disabled=True),
                     "Remarks": st.column_config.TextColumn(disabled=True),
-                    "Advance Remarks": st.column_config.TextColumn("✏️ Advance Remarks", disabled=False, max_chars=500),
-                    "Balance Remarks": st.column_config.TextColumn("✏️ Balance Remarks", disabled=False, max_chars=500),
-                    "Accounts Status": st.column_config.SelectboxColumn("✏️ Accounts Status", options=["Pending", "Completed"], disabled=False),
+                    "Advance Remarks": st.column_config.TextColumn("✏️ Advance Remarks", disabled=not has_permission("edit"), max_chars=500),
+                    "Balance Remarks": st.column_config.TextColumn("✏️ Balance Remarks", disabled=not has_permission("edit"), max_chars=500),
+                    "Accounts Status": st.column_config.SelectboxColumn("✏️ Accounts Status", options=["Pending", "Completed"], disabled=not has_permission("edit")),
                 }
 
                 unique_key = f"{prop.replace(' ', '_')}_{day.strftime('%Y%m%d')}"
@@ -898,9 +899,16 @@ def show_daily_status():
                         key=f"editor_{unique_key}",
                         height=400
                     )
-                    submitted = st.form_submit_button("💾 Save Changes", use_container_width=False)
+                    submitted = st.form_submit_button(
+                        "💾 Save Changes",
+                        use_container_width=False,
+                        disabled=not has_permission("edit"),
+                    )
 
                     if submitted:
+                        if not has_permission("edit"):
+                            st.error("Access Denied: You do not have Edit Permission.")
+                            return
                         updates = {}
                         for i in range(len(edited)):
                             er = edited.iloc[i]

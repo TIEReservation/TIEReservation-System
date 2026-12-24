@@ -3,6 +3,7 @@ import pandas as pd
 from datetime import date
 from supabase import create_client, Client
 from utils import safe_int, safe_float
+from users import has_permission
 
 # Initialize Supabase client
 try:
@@ -13,6 +14,9 @@ except KeyError as e:
 
 def update_online_reservation_in_supabase(booking_id, updated_reservation):
     """Update an online reservation in Supabase."""
+    if not has_permission("edit"):
+        st.error("Access Denied: You do not have Edit Permission.")
+        return False
     try:
         # Trim booking_id before update
         booking_id = booking_id.strip()
@@ -42,6 +46,9 @@ def update_online_reservation_in_supabase(booking_id, updated_reservation):
 
 def delete_online_reservation_in_supabase(booking_id):
     """Delete an online reservation from Supabase."""
+    if not has_permission("delete"):
+        st.error("Access Denied: You do not have Delete Permission.")
+        return False
     try:
         # Trim booking_id before delete
         booking_id = booking_id.strip()
@@ -173,6 +180,9 @@ def get_room_options(property_name):
 
 def show_edit_online_reservations(selected_booking_id=None):
     """Display edit online reservations page."""
+    if not has_permission("edit"):
+        st.error("Access Denied: You do not have Edit Permission.")
+        return
     st.title("✏️ Edit Online Reservations")
     
     # Add refresh button to clear cache and reload data
@@ -362,8 +372,9 @@ def show_edit_online_reservations(selected_booking_id=None):
 
     col_btn1, col_btn2, col_btn3 = st.columns([2, 2, 3])
     with col_btn1:
-        if st.button("💾 Update Reservation", use_container_width=True):
-            updated_reservation = {
+        if has_permission("edit"):
+            if st.button("💾 Update Reservation", use_container_width=True):
+                updated_reservation = {
                 "property": property_name,
                 "booking_made_on": str(booking_made_on) if booking_made_on else None,
                 "guest_name": guest_name,
@@ -398,14 +409,13 @@ def show_edit_online_reservations(selected_booking_id=None):
                 "ota_tax": ota_tax,
                 "ota_net_amount": ota_net_amount,
                 "room_revenue": room_revenue
-            }
-            if update_online_reservation_in_supabase(reservation["booking_id"], updated_reservation):
-                # Update the in-session copy
-                st.session_state.current_edit_reservation = {**reservation, **updated_reservation}
-                st.success(f"✅ Reservation {reservation['booking_id']} updated successfully!")
-                st.rerun()
+                }
+                if update_online_reservation_in_supabase(reservation["booking_id"], updated_reservation):
+                    st.session_state.current_edit_reservation = {**reservation, **updated_reservation}
+                    st.success(f"✅ Reservation {reservation['booking_id']} updated successfully!")
+                    st.rerun()
     with col_btn2:
-        if st.session_state.get('role') == "Management":
+        if has_permission("delete"):
             if st.button("🗑️ Delete Reservation", use_container_width=True):
                 if delete_online_reservation_in_supabase(reservation["booking_id"]):
                     st.success(f"🗑️ Reservation {reservation['booking_id']} deleted successfully!")

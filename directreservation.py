@@ -3,6 +3,7 @@ import pandas as pd
 import plotly.express as px
 from datetime import datetime, date, timedelta
 from supabase import create_client, Client
+from users import has_permission
 
 # Initialize Supabase client
 try:
@@ -308,6 +309,9 @@ def load_reservations_from_supabase():
 
 def save_reservation_to_supabase(reservation):
     """Save a new reservation to Supabase."""
+    if not has_permission("add"):
+        st.error("Access Denied: You do not have Add Permission.")
+        return False
     try:
         supabase_reservation = {
             "booking_id": reservation["Booking ID"],
@@ -353,6 +357,9 @@ def save_reservation_to_supabase(reservation):
 
 def update_reservation_in_supabase(booking_id, updated_reservation):
     """Update an existing reservation in Supabase."""
+    if not has_permission("edit"):
+        st.error("Access Denied: You do not have Edit Permission.")
+        return False
     try:
         supabase_reservation = {
             "booking_id": updated_reservation["Booking ID"],
@@ -397,6 +404,9 @@ def update_reservation_in_supabase(booking_id, updated_reservation):
 
 def delete_reservation_in_supabase(booking_id):
     """Delete a reservation from Supabase."""
+    if not has_permission("delete"):
+        st.error("Access Denied: You do not have Delete Permission.")
+        return False
     try:
         response = supabase.table("reservations").delete().eq("booking_id", booking_id).execute()
         if response.data:
@@ -474,6 +484,9 @@ def display_filtered_analysis(df, start_date=None, end_date=None, view_mode=Fals
 
 def show_new_reservation_form():
     """Display form for creating a new reservation with dynamic room assignments."""
+    if not has_permission("add"):
+        st.error("Access Denied: You do not have Add Permission.")
+        return
     try:
         st.header("📝 Direct Reservations")
         form_key = "new_reservation"
@@ -935,24 +948,25 @@ def show_edit_form(edit_index):
 
         col_btn1, col_btn2, col_btn3 = st.columns([2, 2, 3])
         with col_btn1:
-            if st.button("💾 Save Reservation", key=f"{form_key}_update", use_container_width=True):
-                if not room_no or not room_no.strip():
-                    st.error("❌ Room No cannot be empty. Please enter a room number.")
-                elif len(room_no) > 500:
-                    st.error("❌ Room No cannot exceed 500 characters.")
-                elif not all([property_name, guest_name, mobile_no]):
-                    st.error("❌ Please fill in all required fields")
-                elif check_out < check_in:
-                    st.error("❌ Check-out date must be on or after check-in")
-                elif no_of_days < 0:
-                    st.error("❌ Number of days cannot be negative")
-                else:
-                    mob_value = custom_mob if mob == "Others" else mob
-                    is_duplicate, existing_booking_id = check_duplicate_guest(guest_name, mobile_no, room_no.strip(), exclude_booking_id=reservation["Booking ID"], mob=mob_value)
-                    if is_duplicate:
-                        st.error(f"❌ Guest already exists! Booking ID: {existing_booking_id}")
+            if has_permission("edit"):
+                if st.button("💾 Save Reservation", key=f"{form_key}_update", use_container_width=True):
+                    if not room_no or not room_no.strip():
+                        st.error("❌ Room No cannot be empty. Please enter a room number.")
+                    elif len(room_no) > 500:
+                        st.error("❌ Room No cannot exceed 500 characters.")
+                    elif not all([property_name, guest_name, mobile_no]):
+                        st.error("❌ Please fill in all required fields")
+                    elif check_out < check_in:
+                        st.error("❌ Check-out date must be on or after check-in")
+                    elif no_of_days < 0:
+                        st.error("❌ Number of days cannot be negative")
                     else:
-                        updated_reservation = {
+                        mob_value = custom_mob if mob == "Others" else mob
+                        is_duplicate, existing_booking_id = check_duplicate_guest(guest_name, mobile_no, room_no.strip(), exclude_booking_id=reservation["Booking ID"], mob=mob_value)
+                        if is_duplicate:
+                            st.error(f"❌ Guest already exists! Booking ID: {existing_booking_id}")
+                        else:
+                            updated_reservation = {
                             "Property Name": property_name,
                             "Room No": room_no.strip(),
                             "Guest Name": guest_name,
@@ -984,17 +998,17 @@ def show_edit_form(edit_index):
                             "Modified Comments": modified_comments,
                             "Remarks": remarks,
                             "Payment Status": payment_status
-                        }
-                        if update_reservation_in_supabase(reservation["Booking ID"], updated_reservation):
-                            st.session_state.reservations[edit_index] = updated_reservation
-                            st.session_state.edit_mode = False
-                            st.session_state.edit_index = None
-                            st.success(f"✅ Reservation {reservation['Booking ID']} updated successfully!")
-                            show_confirmation_dialog(reservation["Booking ID"], is_update=True)
-                        else:
-                            st.error("❌ Failed to update reservation")
+                            }
+                            if update_reservation_in_supabase(reservation["Booking ID"], updated_reservation):
+                                st.session_state.reservations[edit_index] = updated_reservation
+                                st.session_state.edit_mode = False
+                                st.session_state.edit_index = None
+                                st.success(f"✅ Reservation {reservation['Booking ID']} updated successfully!")
+                                show_confirmation_dialog(reservation["Booking ID"], is_update=True)
+                            else:
+                                st.error("❌ Failed to update reservation")
         with col_btn2:
-            if st.session_state.role == "Management":
+            if has_permission("delete"):
                 if st.button("🗑️ Delete Reservation", key=f"{form_key}_delete", use_container_width=True):
                     if delete_reservation_in_supabase(reservation["Booking ID"]):
                         st.session_state.reservations.pop(edit_index)

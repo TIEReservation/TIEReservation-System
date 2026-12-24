@@ -1,6 +1,34 @@
 import streamlit as st
 from supabase import Client
 
+DEFAULT_PERMISSIONS = {"view": True, "add": False, "edit": False, "delete": False}
+
+
+def normalize_permissions(permissions):
+    """Fill in permission defaults while preserving existing user settings."""
+    normalized = DEFAULT_PERMISSIONS.copy()
+    if isinstance(permissions, dict):
+        normalized.update(permissions)
+        if "view" not in permissions:
+            normalized["view"] = not any(
+                normalized[action] for action in ("add", "edit", "delete")
+            )
+    if normalized["view"]:
+        normalized.update({"add": False, "edit": False, "delete": False})
+    return normalized
+
+
+def has_permission(permission: str) -> bool:
+    """Return whether the authenticated user has the requested permission."""
+    permissions = normalize_permissions(st.session_state.get("permissions"))
+    if permission == "view":
+        return bool(
+            permissions["view"]
+            or any(permissions[action] for action in ("add", "edit", "delete"))
+        )
+    return bool(permissions.get(permission, False))
+
+
 def validate_user(supabase: Client, username: str, password: str):
     """Validate user credentials against database with plain text password"""
     try:
@@ -33,6 +61,9 @@ def validate_user(supabase: Client, username: str, password: str):
 def create_user(supabase: Client, username: str, password: str, role: str, 
                 properties: list, screens: list, permissions: dict) -> bool:
     """Create a new user in the database with plain text password"""
+    if not has_permission("add"):
+        st.error("Access Denied: You do not have Add Permission.")
+        return False
     try:
         # Insert user into database with plain text password
         user_data = {
@@ -62,6 +93,9 @@ def update_user(supabase: Client, username: str, password: str = None,
                 role: str = None, properties: list = None, 
                 screens: list = None, permissions: dict = None) -> bool:
     """Update an existing user in the database"""
+    if not has_permission("edit"):
+        st.error("Access Denied: You do not have Edit Permission.")
+        return False
     try:
         # Build update dictionary
         update_data = {}
@@ -102,6 +136,9 @@ def update_user(supabase: Client, username: str, password: str = None,
 
 def delete_user(supabase: Client, username: str) -> bool:
     """Delete a user from the database"""
+    if not has_permission("delete"):
+        st.error("Access Denied: You do not have Delete Permission.")
+        return False
     try:
         response = supabase.table("users").delete().eq("username", username).execute()
         

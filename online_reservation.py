@@ -4,6 +4,7 @@ from datetime import datetime
 import re
 from supabase import create_client, Client
 from utils import safe_int, safe_float, get_property_name
+from users import has_permission
 
 # Initialize Supabase client
 try:
@@ -61,6 +62,9 @@ def truncate_string(value, max_length=50):
 
 def insert_online_reservation(reservation):
     """Insert a new online reservation into Supabase."""
+    if not has_permission("add"):
+        st.error("Access Denied: You do not have Add Permission.")
+        return False
     try:
         # Truncate string fields to prevent database errors
         truncated_reservation = reservation.copy()
@@ -100,6 +104,9 @@ def load_online_reservations_from_supabase():
 
 def process_and_sync_excel(uploaded_file):
     """Process the uploaded Excel file and sync to DB."""
+    if not has_permission("add"):
+        st.error("Access Denied: You do not have Add Permission.")
+        return 0, 0
     try:
         df = pd.read_excel(uploaded_file, header=0)
         if df.empty:
@@ -213,15 +220,17 @@ def show_online_reservations():
         st.session_state.online_reservations = load_online_reservations_from_supabase()
 
     # Upload and Sync section
-    st.subheader("Upload and Sync Excel File")
-    uploaded_file = st.file_uploader("Choose an Excel file", type="xlsx")
-    if uploaded_file is not None:
-        if st.button("🔄 Sync to Database"):
-            with st.spinner("Processing and syncing..."):
-                inserted, skipped = process_and_sync_excel(uploaded_file)
-                st.success(f"✅ Synced successfully! Inserted: {inserted}, Skipped (duplicates): {skipped}")
-                # Reload to reflect changes
-                st.session_state.online_reservations = load_online_reservations_from_supabase()
+    if has_permission("add"):
+        st.subheader("Upload and Sync Excel File")
+        uploaded_file = st.file_uploader("Choose an Excel file", type="xlsx")
+        if uploaded_file is not None:
+            if st.button("🔄 Sync to Database"):
+                with st.spinner("Processing and syncing..."):
+                    inserted, skipped = process_and_sync_excel(uploaded_file)
+                    st.success(f"✅ Synced successfully! Inserted: {inserted}, Skipped (duplicates): {skipped}")
+                    st.session_state.online_reservations = load_online_reservations_from_supabase()
+    else:
+        st.info("Upload and sync are unavailable because you do not have Add Permission.")
 
      # View section
     st.subheader("View Online Reservations")

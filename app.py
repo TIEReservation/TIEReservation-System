@@ -21,7 +21,16 @@ from summary_report import show_summary_report
 import pandas as pd
 import json
 from log import show_log_report, log_activity
-from users import validate_user, create_user, update_user, delete_user, load_users
+from users import (
+    DEFAULT_PERMISSIONS,
+    has_permission,
+    normalize_permissions,
+    validate_user,
+    create_user,
+    update_user,
+    delete_user,
+    load_users,
+)
 from accounts_report import show_accounts_report
 from nrd_report import show_nrd_report
 
@@ -101,7 +110,7 @@ def check_authentication():
                 st.session_state.username = "Admin"
                 st.session_state.role = "Admin"
                 st.session_state.current_page = "User Management"
-                st.session_state.permissions = {"add": True, "edit": True, "delete": True}
+                st.session_state.permissions = {"view": True, "add": True, "edit": True, "delete": True}
                 st.session_state.user_data = None
                 authenticated = True
             else:
@@ -113,7 +122,7 @@ def check_authentication():
                         st.session_state.username = username
                         st.session_state.role = user_data["role"]
                         st.session_state.user_data = user_data
-                        st.session_state.permissions = user_data.get("permissions", {"add": False, "edit": False, "delete": False})
+                        st.session_state.permissions = normalize_permissions(user_data.get("permissions"))
                        
                         # Get user's allowed screens
                         user_screens = user_data.get("screens", ["Direct Reservations"])
@@ -240,11 +249,12 @@ def show_user_management():
        
         new_screens = st.multiselect("Visible Screens", all_screens, default=default_screens, key="create_screens")
        
-        add_perm = st.checkbox("Add Permission", value=True, key="create_add_perm")
-        edit_perm = st.checkbox("Edit Permission", value=True, key="create_edit_perm")
-        delete_perm = st.checkbox("Delete Permission", value=False, key="create_delete_perm")
+        view_perm = st.checkbox("View Permission (read-only)", value=False, key="create_view_perm")
+        add_perm = st.checkbox("Add Permission", value=True, key="create_add_perm", disabled=view_perm)
+        edit_perm = st.checkbox("Edit Permission", value=True, key="create_edit_perm", disabled=view_perm)
+        delete_perm = st.checkbox("Delete Permission", value=False, key="create_delete_perm", disabled=view_perm)
        
-        submit_create = st.form_submit_button("Create User")
+        submit_create = st.form_submit_button("Create User", disabled=not has_permission("add"))
        
         if submit_create:
             if not new_username or not new_password:
@@ -255,7 +265,12 @@ def show_user_management():
                 if existing:
                     st.error(f"Username '{new_username}' already exists.")
                 else:
-                    new_permissions = {"add": add_perm, "edit": edit_perm, "delete": delete_perm}
+                    new_permissions = {
+                        "view": view_perm,
+                        "add": add_perm and not view_perm,
+                        "edit": edit_perm and not view_perm,
+                        "delete": delete_perm and not view_perm,
+                    }
                     # Password is stored as plain text by create_user function
                     success = create_user(supabase, new_username, new_password, new_role, new_properties, new_screens, new_permissions)
                     if success:
@@ -301,17 +316,16 @@ def show_user_management():
                     if not isinstance(current_screens, list):
                         current_screens = []
 
-                    current_perms_raw = user_to_modify.get("permissions", {"add": False, "edit": False, "delete": False})
+                    current_perms_raw = user_to_modify.get("permissions", DEFAULT_PERMISSIONS)
                     current_perms = current_perms_raw
                     if current_perms is None:
-                        current_perms = {"add": False, "edit": False, "delete": False}
+                        current_perms = DEFAULT_PERMISSIONS.copy()
                     elif isinstance(current_perms, str):
                         try:
                             current_perms = json.loads(current_perms_raw)
                         except (json.JSONDecodeError, TypeError):
-                            current_perms = {"add": False, "edit": False, "delete": False}
-                    if not isinstance(current_perms, dict):
-                        current_perms = {"add": False, "edit": False, "delete": False}
+                            current_perms = DEFAULT_PERMISSIONS.copy()
+                    current_perms = normalize_permissions(current_perms)
                    
                     with st.form("modify_user_form", clear_on_submit=False):
                         st.write(f"**Modifying User: {modify_username}**")
@@ -347,14 +361,20 @@ def show_user_management():
                         valid_current_screens = [screen for screen in current_screens if screen in all_screens]
                         mod_screens = st.multiselect("Visible Screens", all_screens, default=valid_current_screens, key="modify_screens")
                        
-                        mod_add = st.checkbox("Add Permission", value=current_perms.get("add", False), key="modify_add_perm")
-                        mod_edit = st.checkbox("Edit Permission", value=current_perms.get("edit", False), key="modify_edit_perm")
-                        mod_delete = st.checkbox("Delete Permission", value=current_perms.get("delete", False), key="modify_delete_perm")
+                        mod_view = st.checkbox("View Permission (read-only)", value=current_perms.get("view", False), key="modify_view_perm")
+                        mod_add = st.checkbox("Add Permission", value=current_perms.get("add", False), key="modify_add_perm", disabled=mod_view)
+                        mod_edit = st.checkbox("Edit Permission", value=current_perms.get("edit", False), key="modify_edit_perm", disabled=mod_view)
+                        mod_delete = st.checkbox("Delete Permission", value=current_perms.get("delete", False), key="modify_delete_perm", disabled=mod_view)
                        
-                        submit_modify = st.form_submit_button("Update User")
+                        submit_modify = st.form_submit_button("Update User", disabled=not has_permission("edit"))
                        
                         if submit_modify:
-                            mod_permissions = {"add": mod_add, "edit": mod_edit, "delete": mod_delete}
+                            mod_permissions = {
+                                "view": mod_view,
+                                "add": mod_add and not mod_view,
+                                "edit": mod_edit and not mod_view,
+                                "delete": mod_delete and not mod_view,
+                            }
                             # Password is stored as plain text by update_user function
                             success = update_user(
                                 supabase,
@@ -383,7 +403,7 @@ def show_user_management():
                 st.warning(f"⚠️ You are about to delete user: **{delete_username}**")
                 st.write("This action cannot be undone!")
                
-                if st.button("🗑️ Confirm Delete User", key="delete_user_button"):
+                if st.button("🗑️ Confirm Delete User", key="delete_user_button", disabled=not has_permission("delete")):
                     success = delete_user(supabase, delete_username)
                     if success:
                         log_activity(supabase, st.session_state.username, f"Deleted user {delete_username}")
@@ -405,6 +425,15 @@ def main():
     else:
         # Fallback (should not happen)
         page_options = ["Direct Reservations"]
+    if not has_permission("add"):
+        page_options = [option for option in page_options if option != "Direct Reservations"]
+    if not has_permission("edit"):
+        page_options = [
+            option for option in page_options
+            if option not in ["Edit Direct Reservation", "Edit Online Reservations"]
+        ]
+    if not page_options:
+        page_options = ["No accessible screens"]
     # === Backward compatibility for old URLs ===
     query_params = st.query_params
     query_page = query_params.get("page", [st.session_state.current_page])[0]
@@ -420,7 +449,7 @@ def main():
     page = st.sidebar.selectbox("Choose a page", page_options, index=default_index, key="page_select")
     st.session_state.current_page = page
     # === Refresh Button (not for hardcoded Admin) ===
-    if not (st.session_state.role == "Admin" and st.session_state.user_data is None):
+    if has_permission("view") and not (st.session_state.role == "Admin" and st.session_state.user_data is None):
         if st.sidebar.button("Refresh All Data"):
             st.cache_data.clear()
             try:
@@ -432,7 +461,15 @@ def main():
                 st.warning(f"Data refresh partially failed: {e}")
             st.rerun()
     # === Page Routing ===
-    if page == "User Management":
+    if page == "No accessible screens":
+        st.info("No screens are assigned to your account.")
+    elif not has_permission("view"):
+        st.error("Access Denied: You do not have View Permission.")
+    elif page == "Direct Reservations" and not has_permission("add"):
+        st.error("Access Denied: You do not have Add Permission.")
+    elif page in ["Edit Direct Reservation", "Edit Online Reservations"] and not has_permission("edit"):
+        st.error("Access Denied: You do not have Edit Permission.")
+    elif page == "User Management":
         show_user_management()
         log_activity(supabase, st.session_state.username, "Accessed User Management")
     elif page == "Log Report":
