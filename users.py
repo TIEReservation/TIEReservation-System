@@ -13,13 +13,14 @@ def normalize_permissions(permissions):
             normalized["view"] = not any(
                 normalized[action] for action in ("add", "edit", "delete")
             )
-    if normalized["view"]:
-        normalized.update({"add": False, "edit": False, "delete": False})
     return normalized
 
 
 def has_permission(permission: str) -> bool:
     """Return whether the authenticated user has the requested permission."""
+    if st.session_state.get("role") == "Admin":
+        return True
+
     permissions = normalize_permissions(st.session_state.get("permissions"))
     if permission == "view":
         return bool(
