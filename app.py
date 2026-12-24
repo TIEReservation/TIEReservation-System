@@ -509,7 +509,7 @@ def main():
         show_dms()
         log_activity(supabase, st.session_state.username, "Accessed Daily Management Status")
     elif page == "Monthly Consolidation":
-        show_monthly_consolidation()
+        show_accounts_report()
         log_activity(supabase, st.session_state.username, "Accessed Monthly Consolidation")
     elif page == "Summary Report":
         show_summary_report()
