@@ -120,8 +120,8 @@ def count_rooms_sold(bookings, property_name):
 
 def get_dashboard_data():
     today = date.today()
-    dates = [today - timedelta(days=1), today, today + timedelta(days=1), today + timedelta(days=2)]
-    all_bookings = load_bookings_for_date_range(dates[0], dates[3])
+    dates = [today + timedelta(days=offset) for offset in range(-1, 5)]
+    all_bookings = load_bookings_for_date_range(dates[0], dates[-1])
     properties = sorted(PROPERTY_INVENTORY.keys())
     data = []
     for prop in properties:
@@ -195,12 +195,10 @@ def show_dashboard():
 
         date_labels = [d.strftime('%b %d') for d in dates]
         display_df = df.copy()
-        display_df.columns = [
-            "Property Name", "Total Inv",
-            f"{date_labels[0]} Sold", f"{date_labels[0]} Unsold",
-            f"{date_labels[1]} Sold", f"{date_labels[1]} Unsold",
-            f"{date_labels[2]} Sold", f"{date_labels[2]} Unsold",
-            f"{date_labels[3]} Sold", f"{date_labels[3]} Unsold"
+        display_df.columns = ["Property Name", "Total Inv"] + [
+            f"{label} {status}"
+            for label in date_labels
+            for status in ("Sold", "Unsold")
         ]
 
         # === MAIN TABLE ===
@@ -212,15 +210,15 @@ def show_dashboard():
         # === METRICS WITH COLORED % ===
         st.markdown("---")
         st.subheader("Summary Metrics")
-        col1, col2, col3, col4 = st.columns(4)
+        metric_cols = st.columns(len(dates))
         total_inv = totals["Total Inventory"]
-        for i, (col, label, d) in enumerate(zip([col1, col2, col3, col4], date_labels, dates)):
+        for col, label, d in zip(metric_cols, date_labels, dates):
             d_str = d.strftime('%Y-%m-%d')
             sold = totals[f"{d_str} Sold"]
             metric_with_colored_percent(col, f"{label} Occupancy", sold, total_inv)
 
-        avg_occ = round(sum(totals[f"{d.strftime('%Y-%m-%d')} Sold"] for d in dates) / (total_inv * 4) * 100, 1) if total_inv > 0 else 0
-        st.markdown(f"**Average Occupancy (4-day):** `{avg_occ}%`")
+        avg_occ = round(sum(totals[f"{d.strftime('%Y-%m-%d')} Sold"] for d in dates) / (total_inv * len(dates)) * 100, 1) if total_inv > 0 else 0
+        st.markdown(f"**Average Occupancy ({len(dates)}-day):** `{avg_occ}%`")
 
     except Exception as e:
         st.error(f"Error generating dashboard: {e}")
