@@ -268,6 +268,21 @@ MONTHLY_TARGETS = {
         "La Paradise Residency": 500000,
         "Le Royce Villa": 175000,
     },
+    "January 2027": {
+        "Le Park Resort": 780000,
+        "La Tamara Luxury": 1330000,
+        "Le Poshe Luxury": 800000,
+        "Le Poshe Suite": 400000,
+        "Eden Beach Resort": 455000,
+        "La Antilia Luxury": 750000,
+        "La Coromandel Luxury": 750000,
+        "La Tamara Suite": 580000,
+        "Villa Shakti": 620000,
+        "La Paradise Luxury": 350000,
+        "La Villa Heritage": 325000,
+        "La Paradise Residency": 400000,
+        "Le Royce Villa": 140000,
+    },
 }
 # -------------------------- Property Inventory --------------------------
 PROPERTY_INVENTORY = {
@@ -577,7 +592,7 @@ def show_target_achievement_report():
     # Month Selector
     selected_month = st.selectbox(
         "Select Month",
-        options=["December 2025", "January 2026", "February 2026", "March 2026", "April 2026", "May 2026", "June 2026", "July 2026", "August 2026", "September 2026", "October 2026", "November 2026", "December 2026"],
+        options=["December 2025", "January 2026", "February 2026", "March 2026", "April 2026", "May 2026", "June 2026", "July 2026", "August 2026", "September 2026", "October 2026", "November 2026", "December 2026", "January 2027"],
         index=11  # Default to November 2026
     )
 
@@ -608,6 +623,8 @@ def show_target_achievement_report():
         report_year, report_month = 2026, 10
     elif selected_month == "December 2026":
         report_year, report_month = 2026, 12
+    elif selected_month == "January 2027":
+        report_year, report_month = 2027, 1
     else:  # November 2026
         report_year, report_month = 2026, 11
     
