@@ -1,7 +1,7 @@
 # inventory.py – FIXED VERSION with single editable table + Monthly Report Download
 import streamlit as st
 from supabase import create_client, Client
-from datetime import date
+from datetime import date, timedelta
 import calendar
 import pandas as pd
 from typing import Any, List, Dict, Optional
@@ -786,11 +786,7 @@ def show_daily_status():
 
     view_col1, view_col2, view_col3 = st.columns([3, 2, 2])
 
-    # Closed properties drop out of the daily-view picker once the selected
-    # year/month reaches July 2026; earlier months keep full history.
-    _view_year_state = st.session_state.get("view_year", today.year)
-    _view_month_state = st.session_state.get("view_month", today.month)
-    view_props_options = filter_active_properties(props, _view_year_state, _view_month_state)
+    view_props_options = filter_active_properties(props, today.year, today.month)
 
     with view_col1:
         selected_prop = st.selectbox(
@@ -799,35 +795,53 @@ def show_daily_status():
             key="view_prop"
         )
     with view_col2:
-        year = st.selectbox(
-            "Year",
-            options=list(range(today.year - 5, today.year + 6)),
-            index=5,
-            key="view_year"
-        )
+        st.caption("Showing yesterday through the next 4 days")
     with view_col3:
-        month = st.selectbox(
-            "Month",
-            options=list(range(1, 13)),
-            format_func=lambda m: month_names[m],
-            index=today.month - 1,
-            key="view_month"
-        )
+        st.caption(f"{(today - timedelta(days=1)).strftime('%d %b')} – {(today + timedelta(days=4)).strftime('%d %b %Y')}")
 
     if not selected_prop or selected_prop == "— Select Property —":
         st.info("👆 Select a property above to view daily status.")
         return
 
     prop = selected_prop
-    month_dates = [date(year, month, d) for d in range(1, calendar.monthrange(year, month)[1] + 1)]
-    start, end = month_dates[0], month_dates[-1]
+    display_dates = [today + timedelta(days=offset) for offset in range(-1, 5)]
+    start = date(display_dates[0].year, display_dates[0].month, 1)
+    end = display_dates[-1]
     bookings = load_combined_bookings(prop, start, end)
 
     # MTD aggregation
     mtd = {m: {"rooms": 0, "value": 0.0, "comm": 0.0} for m in mob_types}
     mtd_rooms = mtd_value = mtd_comm = 0
+    mtd_totals = {"rooms": 0, "value": 0.0, "comm": 0.0}
+    mtd_period = None
 
-    for day in month_dates:
+    def add_mtd_for_day(day):
+        daily_bookings = filter_bookings_for_day(bookings, day)
+        if not daily_bookings:
+            return
+        assigned_bookings, overbookings = assign_inventory_numbers(daily_bookings, prop)
+        daily_df, _ = create_inventory_table(assigned_bookings, overbookings, prop, day)
+        dtd = extract_stats_from_table(daily_df, mob_types)["dtd"]
+        for mob in mob_types:
+            mtd[mob]["rooms"] += dtd[mob]["rooms"]
+            mtd[mob]["value"] += dtd[mob]["value"]
+            mtd[mob]["comm"] += dtd[mob]["comm"]
+        mtd_totals["rooms"] += dtd["Total"]["rooms"]
+        mtd_totals["value"] += dtd["Total"]["value"]
+        mtd_totals["comm"] += dtd["Total"]["comm"]
+
+    for day in display_dates:
+        period = (day.year, day.month)
+        if period != mtd_period:
+            mtd = {m: {"rooms": 0, "value": 0.0, "comm": 0.0} for m in mob_types}
+            mtd_totals = {"rooms": 0, "value": 0.0, "comm": 0.0}
+            mtd_period = period
+            month_start = date(day.year, day.month, 1)
+            for prior_day_offset in range((day - month_start).days):
+                add_mtd_for_day(month_start + timedelta(days=prior_day_offset))
+            mtd_rooms = mtd_totals["rooms"]
+            mtd_value = mtd_totals["value"]
+            mtd_comm = mtd_totals["comm"]
         daily = filter_bookings_for_day(bookings, day)
         st.markdown(f"### {prop} — {day.strftime('%d %B %Y')}")
 
@@ -994,6 +1008,9 @@ def show_daily_status():
             mtd_rooms += dtd["Total"]["rooms"]
             mtd_value += dtd["Total"]["value"]
             mtd_comm += dtd["Total"]["comm"]
+            mtd_totals["rooms"] = mtd_rooms
+            mtd_totals["value"] = mtd_value
+            mtd_totals["comm"] = mtd_comm
 
             dtd_df = pd.DataFrame([
                 {"MOB": m, "D.T.D Rooms": d["rooms"], "D.T.D Value": f"₹{d['value']:,.2f}",
