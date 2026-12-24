@@ -1,7 +1,7 @@
 import streamlit as st
 import os
 from supabase import create_client, Client
-from directreservation import show_new_reservation_form, show_reservations, show_edit_reservations, show_analytics, load_reservations_from_supabase
+from directreservation import show_new_reservation_form, show_reservations, show_edit_reservations, load_reservations_from_supabase
 from online_reservation import show_online_reservations, load_online_reservations_from_supabase
 from booking_date_report import show_booking_date_report
 from booking_date_report import show_booking_date_report
@@ -161,7 +161,7 @@ def check_authentication():
             # Admin from database
             valid_screens = st.session_state.user_data.get("screens", ["User Management", "Log Report"])
         else:
-            valid_screens = ["Inventory Dashboard",  "Booking Date Report", "Direct Reservations", "View Reservations", "Edit Direct Reservation", "Online Reservations", "Edit Online Reservations", "Daily Status", "Daily Management Status", "Analytics", "Monthly Consolidation", "Summary Report", "Target Achievement"]
+            valid_screens = ["Inventory Dashboard",  "Booking Date Report", "Direct Reservations", "View Reservations", "Edit Direct Reservation", "Online Reservations", "Edit Online Reservations", "Daily Status", "Daily Management Status", "Monthly Consolidation", "Summary Report", "Target Achievement"]
        
         # Apply screen filtering for users with configured screens
         if st.session_state.user_data:
@@ -232,7 +232,7 @@ def show_user_management():
         all_properties = get_active_properties(all_properties)
         new_properties = st.multiselect("Visible Properties", all_properties, default=all_properties, key="create_properties")
        
-        all_screens = ["Inventory Dashboard", "Accounts Report", "Date-wise Booking Report", "Date-wise Check-in Report", "Booking Date Report","Direct Reservations", "View Reservations", "Edit Direct Reservation", "Online Reservations", "Edit Online Reservations", "Daily Status", "Daily Management Status", "Analytics", "Monthly Consolidation", "Summary Report", "Target Achievement", "User Management", "Log Report"]
+        all_screens = ["Inventory Dashboard", "Accounts Report", "Date-wise Booking Report", "Date-wise Check-in Report", "Booking Date Report","Direct Reservations", "View Reservations", "Edit Direct Reservation", "Online Reservations", "Edit Online Reservations", "Daily Status", "Daily Management Status", "Monthly Consolidation", "Summary Report", "Target Achievement", "User Management", "Log Report"]
        
         # Default screens based on role
         if new_role == "Admin":
@@ -244,7 +244,7 @@ def show_user_management():
         elif new_role == "Accounts Team":
             default_screens = ["Daily Status", "Monthly Consolidation", "Accounts Report"]
         else:
-            default_screens = [s for s in all_screens if s not in ["Daily Management Status", "Date-wise Booking Report","Date-wise Check-in Report", "Analytics", "Inventory Dashboard", "Summary Report", "Target Achievement", "User Management", "Log Report"]]
+            default_screens = [s for s in all_screens if s not in ["Daily Management Status", "Date-wise Booking Report","Date-wise Check-in Report", "Inventory Dashboard", "Summary Report", "Target Achievement", "User Management", "Log Report"]]
        
         new_screens = st.multiselect("Visible Screens", all_screens, default=default_screens, key="create_screens")
        
@@ -355,7 +355,7 @@ def show_user_management():
                             default_properties = all_properties
                         mod_properties = st.multiselect("Visible Properties", all_properties, default=default_properties, key="modify_properties")
                        
-                        all_screens = ["Inventory Dashboard", "Booking Date Report", "Date-wise Booking Report", "Date-wise Check-in Report", "Accounts Report", "Direct Reservations", "View Reservations", "Edit Direct Reservation", "Online Reservations", "Edit Online Reservations", "Daily Status", "Daily Management Status", "Analytics", "Monthly Consolidation", "Summary Report", "Target Achievement", "User Management", "Log Report"]
+                        all_screens = ["Inventory Dashboard", "Booking Date Report", "Date-wise Booking Report", "Date-wise Check-in Report", "Accounts Report", "Direct Reservations", "View Reservations", "Edit Direct Reservation", "Online Reservations", "Edit Online Reservations", "Daily Status", "Daily Management Status", "Monthly Consolidation", "Summary Report", "Target Achievement", "User Management", "Log Report"]
                         # Filter out any screens that don't exist in all_screens to avoid the error
                         valid_current_screens = [screen for screen in current_screens if screen in all_screens]
                         mod_screens = st.multiselect("Visible Screens", all_screens, default=valid_current_screens, key="modify_screens")
@@ -427,6 +427,10 @@ def main():
     else:
         # Fallback (should not happen)
         page_options = ["Direct Reservations"]
+    page_options = [
+        option for option in page_options
+        if option != "Analytics"
+    ]
     if not has_permission("add"):
         page_options = [option for option in page_options if option != "Direct Reservations"]
     if not has_permission("edit"):
@@ -504,9 +508,6 @@ def main():
     elif page == "Daily Management Status":
         show_dms()
         log_activity(supabase, st.session_state.username, "Accessed Daily Management Status")
-    elif page == "Analytics":
-        show_analytics()
-        log_activity(supabase, st.session_state.username, "Accessed Analytics")
     elif page == "Monthly Consolidation":
         show_monthly_consolidation()
         log_activity(supabase, st.session_state.username, "Accessed Monthly Consolidation")
